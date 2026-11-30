@@ -15,6 +15,7 @@ from chord_metadata_service.resources.tests.constants import VALID_RESOURCE_1, V
 from chord_metadata_service.restapi.models import SchemaType
 
 from .. import models as m
+from .. import serializers as s
 from . import constants as c
 
 
@@ -221,6 +222,19 @@ class DiagnosisTest(TestCase):
         self._test_disease_filter(Q(disease__label__icontains="Spinocerebellar ataxia 1"), 1)
         self._test_disease_filter(Q(disease__label__icontains="should_not_match"), 0)
 
+        # Nested serialization: gene descriptor / variant interpretation branches, and the subject/biosample links
+        individual = m.Individual.objects.create(**c.VALID_INDIVIDUAL_1)
+        variant_only = m.GenomicInterpretation.objects.create(
+            **c.valid_genomic_interpretation(variant_interpretation=self.variant_interpretation), subject=individual
+        )
+        self.diagnosis.genomic_interpretations.add(variant_only)
+        data = s.DiagnosisSerializer(self.diagnosis).data
+        by_id = {gi["id"]: gi for gi in data["genomic_interpretations"]}
+        self.assertEqual(len(by_id), 3)
+        self.assertIn("gene_descriptor", by_id[self.genomic_interpretation_1.id])
+        self.assertIn("variation_descriptor", by_id[variant_only.id]["variant_interpretation"])
+        self.assertEqual(by_id[variant_only.id]["subject_or_biosample_id"], individual.id)
+
     def test_diagnosis_str(self):
         self.assertEqual(str(self.diagnosis), str(self.diagnosis.id))
 
@@ -263,6 +277,7 @@ class InterpretationTest(TestCase):
     def test_interpretation(self):
         interpretation_qs = m.Interpretation.objects.filter(progress_status="IN_PROGRESS")
         self.assertEqual(interpretation_qs.count(), 1)
+        self.assertEqual(s.InterpretationSerializer(self.interpretation).data["diagnosis"]["id"], self.diagnosis.id)
 
     def test_interpretation_fts_repr(self):
         self.assertEqual(
