@@ -459,16 +459,23 @@ INDIVIDUAL_FIELDS: dict[str, FieldSpec] = {
 # record keeps them fast. Keep these in sync with the field registries.
 
 
+class _BiosampleSummaryExportSerializer(GenericSerializer):
+    class Meta:
+        model = phe_m.Biosample
+        fields = ("id", "sampled_tissue")
+
+
 class _PhenopacketDiseasesExportSerializer(GenericSerializer):
     diseases = phe_s.DiseaseSerializer(many=True, read_only=True)
 
     class Meta:
         model = phe_m.Phenopacket
-        fields = ("diseases",)
+        fields = ("diseases", "links")
 
 
 class IndividualExportSerializer(GenericSerializer):
     phenopackets = _PhenopacketDiseasesExportSerializer(many=True, read_only=True)
+    biosamples = _BiosampleSummaryExportSerializer(many=True, read_only=True)
 
     class Meta:
         model = pa_m.Individual
@@ -480,6 +487,7 @@ class IndividualExportSerializer(GenericSerializer):
             "karyotypic_sex",
             "time_at_last_encounter",
             "phenopackets",
+            "biosamples",
             "created",
             "updated",
         )
@@ -526,12 +534,6 @@ class _SubjectExportSerializer(GenericSerializer):
         fields = ("id", "sex", "taxonomy")
 
 
-class _BiosampleSummaryExportSerializer(GenericSerializer):
-    class Meta:
-        model = phe_m.Biosample
-        fields = ("id", "sampled_tissue")
-
-
 class _MetaDataExportSerializer(GenericSerializer):
     class Meta:
         model = phe_m.MetaData
@@ -548,7 +550,7 @@ class PhenopacketExportSerializer(GenericSerializer):
 
     class Meta:
         model = phe_m.Phenopacket
-        fields = ("id", "subject", "biosamples", "diseases", "meta_data", "dataset")
+        fields = ("id", "subject", "biosamples", "diseases", "meta_data", "dataset", "links")
 
 
 class PhenopacketCSVRenderer(KatsuCSVRenderer):

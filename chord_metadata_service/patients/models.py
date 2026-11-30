@@ -70,7 +70,7 @@ class Individual(BaseExtraProperties, BaseTimeStamp, BaseScopeableModel, BaseFTS
             "phenopackets__biosamples__experiments__experiment_results__experiments",
         )
     )
-    PREFETCHES_EXPORT = Prefetches(("phenopackets__diseases",))  # IndividualExportSerializer
+    PREFETCHES_EXPORT = Prefetches(("phenopackets__diseases", "biosamples"))  # IndividualExportSerializer
 
     @staticmethod
     def get_scope_filters() -> ModelScopeFilters:
