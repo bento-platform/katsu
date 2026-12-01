@@ -101,6 +101,11 @@ DISCOVERY_CONFIG_TEST_DICT = {
 
 DISCOVERY_CONFIG_TEST: DiscoveryConfig = DiscoveryConfig.model_validate(DISCOVERY_CONFIG_TEST_DICT)
 
+# Same as DISCOVERY_CONFIG_TEST, but counts above the threshold are also rounded to the nearest multiple of 5.
+DISCOVERY_CONFIG_TEST_ROUNDING: DiscoveryConfig = DiscoveryConfig.model_validate(
+    {**DISCOVERY_CONFIG_TEST_DICT, "rules": {**DISCOVERY_CONFIG_TEST_DICT["rules"], "count_rounding": 5}}
+)
+
 DISCOVERY_CONFIG_EXTRA_PROPERTIES_DICT: dict = deepcopy(DISCOVERY_CONFIG_TEST_DICT)
 DISCOVERY_CONFIG_EXTRA_PROPERTIES_DICT["fields"].update(
     {
