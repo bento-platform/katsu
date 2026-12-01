@@ -9,6 +9,7 @@ from chord_metadata_service.chord.data_types import DATA_TYPE_PHENOPACKET, DATA_
 from chord_metadata_service.discovery.censorship import (
     censor_count,
     get_count_rounding,
+    is_above_threshold,
     round_count,
     get_threshold,
     thresholded_count,
@@ -209,9 +210,15 @@ class CensorshipCountRoundingTest(TestCase):
     def test_round_count_is_deterministic(self):
         self.assertEqual({round_count(37, 5) for _ in range(100)}, {35})
 
+    def test_is_above_threshold(self):
+        self.assertFalse(is_above_threshold(0, 0))
+        self.assertTrue(is_above_threshold(1, 0))
+        self.assertFalse(is_above_threshold(5, 5))  # equal to the threshold is censored
+        self.assertTrue(is_above_threshold(6, 5))
+
     def test_censor_count_no_rounding_matches_old_behaviour(self):
-        self.assertEqual(censor_count(5, 5), 0)
-        self.assertEqual(censor_count(6, 5), 6)
+        self.assertEqual(censor_count(5, 5, 0), 0)
+        self.assertEqual(censor_count(6, 5, 0), 6)
         self.assertEqual(censor_count(37, 5, 0), 37)
 
     def test_censor_count_with_rounding(self):

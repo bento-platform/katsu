@@ -19,6 +19,7 @@ __all__ = [
     "get_threshold",
     "get_count_rounding",
     "round_count",
+    "is_above_threshold",
     "censor_count",
     "thresholded_count",
     "get_max_query_parameters",
@@ -67,14 +68,21 @@ def round_count(c: int, r: int) -> int:
     return c if r <= 0 else ((c + r // 2) // r) * r
 
 
-def censor_count(c: int, t: int, r: int = 0) -> int:
+def is_above_threshold(c: int, t: int) -> bool:
     """
-    Censors a count if it is less than or equal to a threshold. We make this a tiny little function to ensure
-    less-than-or-equal-to is used consistently.
+    Checks if a count is shown at all, i.e., it is greater than the threshold. Use this when only the yes/no answer is
+    needed; use censor_count to get the count to show. This is the one place the threshold comparison is made.
+    """
+    return c > t
+
+
+def censor_count(c: int, t: int, r: int) -> int:
+    """
+    Censors a count if it is less than or equal to a threshold.
     A count above the threshold is rounded to the nearest multiple of r, but never down to 0: max(r, rounded).
     With r = 0, the count is returned as-is.
     """
-    if c <= t:
+    if not is_above_threshold(c, t):
         return 0
     return c if r <= 0 else max(r, round_count(c, r))
 

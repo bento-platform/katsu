@@ -20,7 +20,7 @@ from typing import Literal, Callable
 from chord_metadata_service.authz.types import DataPermissions
 
 from . import fields_utils as f_utils
-from .censorship import censor_count, thresholded_count
+from .censorship import is_above_threshold, thresholded_count
 from .field_paths.django_field_query import DiscoveryFieldSubquery, get_field_django_mapping_and_queried_entity
 from .scope import ValidatedDiscoveryScope
 from .pydantic_models import BinWithValue, BinList, DiscoveryQueryFilterOneOf
@@ -192,7 +192,7 @@ async def get_distinct_field_values(
     res = [
         str(val)  # should already be a string, since get_distinct_field_values is only used by string discovery fields
         async for val, count in values_with_counts
-        if censor_count(count, threshold)
+        if is_above_threshold(count, threshold)
     ]
 
     # Ensure options have a consistent sort order. For now, sort alphabetically, but in the future we may wish to sort
@@ -262,7 +262,7 @@ def _month_start_end_from_stats(stats: dict[str, int], threshold: int) -> tuple[
         grouped_stats[sk[:LENGTH_Y_M]] += sv
 
     # filter + sort grouped stats to find start/end dates that exceed censorship threshold
-    if items := sorted(filter(lambda item: bool(censor_count(item[1], threshold)), grouped_stats.items())):
+    if items := sorted(filter(lambda item: is_above_threshold(item[1], threshold), grouped_stats.items())):
         return items[0][0], items[-1][0]
 
     return None, None
