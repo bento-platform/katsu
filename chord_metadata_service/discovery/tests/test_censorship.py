@@ -8,6 +8,7 @@ from chord_metadata_service.authz.tests.helpers import PermissionsTestCaseMixin
 from chord_metadata_service.chord.data_types import DATA_TYPE_PHENOPACKET, DATA_TYPE_EXPERIMENT
 from chord_metadata_service.discovery.censorship import (
     censor_count,
+    get_count_rounding,
     round_count,
     get_threshold,
     thresholded_count,
@@ -236,7 +237,5 @@ class CensorshipRulesCountRoundingTest(TestCase, PermissionsTestCaseMixin):
 
     def test_censor_entity_counts_rounds(self):
         # sync check of the rule lookup used by censor_entity_counts
-        from chord_metadata_service.discovery.censorship import get_count_rounding
-
         self.assertEqual(get_count_rounding(self.rules, DataPermissions(bool_=True, counts=True, data=False)), 5)
         self.assertEqual(get_count_rounding(self.rules, DataPermissions(bool_=True, counts=True, data=True)), 0)
