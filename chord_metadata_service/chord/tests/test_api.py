@@ -455,19 +455,6 @@ class UpdateDatasetTest(AuthzAPITestCase, ProjectTestCase):
         self.dataset.refresh_from_db()
         self.assertEqual(self.dataset.title, self.valid_update["title"])
 
-    def test_update_dataset_partial_legacy_stakeholders(self):
-        url = f"/api/datasets/{self.dataset.identifier}"
-        for key, name in (("interest_holders", "A"), ("stakeholders", "B")):
-            holder = {"type": "organization", "name": name, "roles": []}
-            r = self.one_authz_patch(url, json={key: [holder]})
-            self.assertEqual(r.status_code, status.HTTP_200_OK)
-            self.assertEqual(r.json()["interest_holders"][0]["name"], name)
-            self.assertNotIn("stakeholders", r.json())
-
-        self.dataset.refresh_from_db()
-        self.assertEqual(self.dataset.data["interest_holders"][0]["name"], "B")
-        self.assertNotIn("stakeholders", self.dataset.data)
-
     def test_update_dataset_changed_project(self):
         r = self.one_authz_put(
             f"/api/datasets/{self.dataset.identifier}",

@@ -69,11 +69,6 @@ class DatasetSerializer(PydanticJSONBSerializer):
         list_serializer_class = DatasetListSerializer
 
     def to_internal_value(self, data):
-        if "stakeholders" in data:
-            # Legacy name for interest_holders. bento_lib accepts it as an alias, but a partial update merges the
-            # request over the existing payload, where interest_holders is always present and would take precedence.
-            data = {**data}
-            data.setdefault("interest_holders", data.pop("stakeholders"))
         if self.instance:
             data = {**data, "identifier": str(self.instance.identifier)}
         elif not data.get("identifier"):
