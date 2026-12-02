@@ -37,6 +37,7 @@ from chord_metadata_service.restapi.tests.constants import (
 from .constants import (
     CONFIG_PUBLIC_TEST_SEARCH_SEX_ONLY,
     DISCOVERY_CONFIG_TEST,
+    DISCOVERY_CONFIG_TEST_ROUNDING,
     CONFIG_PUBLIC_TEST_SEARCH_UNSET_FIELDS,
     DISCOVERY_CONFIG_EXTRA_PROPERTIES,
 )
@@ -501,6 +502,74 @@ class DiscoveryOverviewTest(AuthzAPITestCase, ScopedDiscoveryTestCase):
         self.assertEqual(res_json["counts"]["individual"], 8)
         self.assertEqual(res_json["counts"]["biosample"], 0)
         self.assertEqual(res_json["counts"]["experiment"], 0)
+
+    @staticmethod
+    def chart_bins(overview_response: dict, field: str) -> dict[str, int]:
+        return {b["label"]: b["value"] for b in overview_response["fields"][field]["data"] if b["label"] != "missing"}
+
+    @override_settings(CONFIG_PUBLIC=DISCOVERY_CONFIG_TEST_ROUNDING)
+    def test_overview_count_rounding(self):
+        # Threshold 5, rounding 5. Raw data: 8 phenopackets + individuals (6 MALE, 2 FEMALE), 2 biosamples,
+        # 2 experiments.
+        subtest_params: list[tuple[DTAccessLevel, dict[str, int], dict[str, int]]] = [
+            # counts only: above-threshold counts are rounded (8 -> 10, MALE 6 -> 5); sub-threshold counts are 0 or
+            # left out of the chart (FEMALE 2)
+            ("counts", {"phenopacket": 10, "individual": 10, "biosample": 0, "experiment": 0}, {"MALE": 5}),
+            # query:data: exact counts, no rounding
+            ("full", {"phenopacket": 8, "individual": 8, "biosample": 2, "experiment": 2}, {"MALE": 6, "FEMALE": 2}),
+        ]
+
+        for params in subtest_params:
+            with self.subTest(params=params):
+                level, expected_counts, expected_sex_bins = params
+                res = self.dt_get(level, self.url)
+                self.assertEqual(res.status_code, status.HTTP_200_OK)
+                res_json = res.json()
+                self.assertDictEqual({e: res_json["counts"][e] for e in expected_counts}, expected_counts)
+                self.assertDictEqual(self.chart_bins(res_json, "sex"), expected_sex_bins)
+
+    @override_settings(CONFIG_PUBLIC=DISCOVERY_CONFIG_TEST_ROUNDING)
+    def test_counts_by_dataset_rounding(self):
+        # dataset_a has 8 phenopackets + individuals from setUp; add 9 to dataset_b.
+        for i in range(9):
+            individual = pa_m.Individual.objects.create(id=f"individual_ds_b_{i}", sex="FEMALE")
+            ph_m.Phenopacket.objects.create(
+                **ph_c.valid_phenopacket(
+                    subject=individual,
+                    meta_data=ph_m.MetaData.objects.create(**ph_c.VALID_META_DATA_1),
+                    id=f"phenopacket_ds_b_{i}",
+                ),
+                dataset=self.dataset_b,
+            )
+
+        ds_a, ds_b = str(self.id_ds_a), str(self.id_ds_b)
+
+        # Dataset-level counts permission: each dataset is rounded on its own (8 -> 10, 9 -> 10).
+        # The top-level count is the sum of the rounded dataset counts (20), not the rounded total (17 -> 15).
+        # Thus, the total minus one dataset gives the other dataset's rounded count, not its exact count.
+        res_json = self.dt_authz_counts_get(self.url).json()
+        for ds in (ds_a, ds_b):
+            self.assertEqual(res_json["counts_by_dataset"][ds]["phenopacket"], 10)
+            self.assertEqual(res_json["counts_by_dataset"][ds]["individual"], 10)
+        self.assertEqual(res_json["counts"]["phenopacket"], 20)
+        self.assertEqual(res_json["counts"]["individual"], 20)
+
+        # Project-level counts only: no per-dataset breakdown, but the top-level count is still built from the
+        # rounded dataset counts.
+        with aioresponses() as m:
+            self.mock_authz_eval_result(m, self.dt_counts_eval_res)  # project-level counts
+            self.mock_authz_eval_result(m, self.dt_bool_eval_res)  # dataset-level bool only
+            res_json = self.client.get(self.url).json()
+        self.assertDictEqual(res_json["counts_by_dataset"], {})
+        self.assertEqual(res_json["counts"]["phenopacket"], 20)
+        self.assertEqual(res_json["counts"]["individual"], 20)
+
+        # query:data: exact counts for each dataset and in total.
+        res_json = self.dt_authz_full_get(self.url).json()
+        self.assertEqual(res_json["counts_by_dataset"][ds_a]["phenopacket"], 8)
+        self.assertEqual(res_json["counts_by_dataset"][ds_b]["phenopacket"], 9)
+        self.assertEqual(res_json["counts"]["phenopacket"], 17)
+        self.assertEqual(res_json["counts"]["individual"], 17)
 
 
 class DiscoveryOverviewTest2(AuthzAPITestCase):
