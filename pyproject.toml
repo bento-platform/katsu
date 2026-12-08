@@ -33,7 +33,7 @@ classifiers = [
 [tool.poetry.dependencies]
 python = "^3.12.0"
 aiohttp = "~3.14.5"
-bento-lib = {git = "https://github.com/bento-platform/bento_lib.git", rev = "b425e935f559871dbb2b79501e81f3347f0c42ed", extras = ["django"]}
+bento-lib = {version = "^18.5.0", extras = ["django"]}
 Django = "~6.1.0"
 django-autocomplete-light = "^5.0.0"
 django-cors-headers = "^4.9.0"
