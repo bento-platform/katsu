@@ -414,14 +414,14 @@ visualize = ["Twisted (>=16.1.1)", "graphviz (>0.5.1)"]
 
 [[package]]
 name = "bento-lib"
-version = "18.4.0"
+version = "18.5.0"
 description = "A set of common utilities and helpers for Bento platform services."
 optional = false
 python-versions = "<4.0,>=3.12"
 groups = ["main"]
 files = [
-    {file = "bento_lib-18.4.0-py3-none-any.whl", hash = "sha256:9667daea41e91e26cb8681680316b979fc3a87c37969314a7e7369653e00e50f"},
-    {file = "bento_lib-18.4.0.tar.gz", hash = "sha256:3b7f4a8a28e9b7290bbeb1e61c3e7116500c07b3d75e660681eb934641f25a19"},
+    {file = "bento_lib-18.5.0-py3-none-any.whl", hash = "sha256:4703d344f689709b19e6cac6f04ed60e67188ff9189ad5acee5bb95cd0b075cf"},
+    {file = "bento_lib-18.5.0.tar.gz", hash = "sha256:e5dbf129be32b811e01a4f9b5d9659e3b7d22a43d0349372ad9af44d3a86882a"},
 ]
 
 [package.dependencies]
@@ -3991,4 +3991,4 @@ testing = ["coverage[toml]", "zope.event", "zope.testing"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12.0"
-content-hash = "389a8c4607661d7ca21ce5172adcd48b8d570440aa7e2265229d88989b7a5516"
+content-hash = "2da1d7dbb307583223dbde40803d9bf8ac8e216f5d022ef23ec690b16488b94e"

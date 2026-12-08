@@ -159,7 +159,7 @@ _IMMUTABLE_FIELDS = frozenset(
 def _check_translation_constraints(translation: ProjectScopedDatasetModel):
     """
     Validate three invariants that translations must respect vs. the canonical (English) dataset:
-      1. roles on primary_contact and each stakeholder cannot change.
+      1. roles on primary_contact and each interest holder cannot change.
       2. no field present in canonical may be removed (set to None) in a translation, and
          no field absent in canonical may be introduced; for list fields, lengths must also match exactly.
       3. non-translatable fields (version, release_date, last_modified, study_status,
@@ -180,12 +180,12 @@ def _check_translation_constraints(translation: ProjectScopedDatasetModel):
     if c_roles != t_roles:
         errors["primary_contact"] = ["Roles cannot change in a translation."]
 
-    c_stakeholders = canonical.stakeholders or []
-    t_stakeholders = translation.stakeholders or []
-    for i, (c_sh, t_sh) in enumerate(zip(c_stakeholders, t_stakeholders)):
-        if _roles_for(c_sh) != _roles_for(t_sh):
-            errors.setdefault("stakeholders", []).append(
-                f"Stakeholder at index {i}: roles cannot change in a translation."
+    c_interest_holders = canonical.interest_holders or []
+    t_interest_holders = translation.interest_holders or []
+    for i, (c_ih, t_ih) in enumerate(zip(c_interest_holders, t_interest_holders)):
+        if _roles_for(c_ih) != _roles_for(t_ih):
+            errors.setdefault("interest_holders", []).append(
+                f"Interest holder at index {i}: roles cannot change in a translation."
             )
 
     # Rule 2: translations cannot remove or add data to any shared field

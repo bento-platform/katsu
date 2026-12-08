@@ -347,17 +347,17 @@ class DatasetTranslationValidationTest(AuthzAPITestCase, PhenoTestCase):
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("primary_contact", r.json())
 
-    def test_create_translation_stakeholder_role_change_rejected(self):
-        # canonical stakeholder has ROLE_PI; translation sends ROLE_RESEARCHER → 400
-        stakeholder = {"type": "person", "name": "Stakeholder", "roles": [ROLE_PI]}
-        ds = self._make_dataset(stakeholders=[stakeholder])
+    def test_create_translation_interest_holder_role_change_rejected(self):
+        # canonical interest holder has ROLE_PI; translation sends ROLE_RESEARCHER → 400
+        interest_holder = {"type": "person", "name": "Interest Holder", "roles": [ROLE_PI]}
+        ds = self._make_dataset(interest_holders=[interest_holder])
         payload = self._payload(
-            stakeholders=[{"type": "person", "name": "Stakeholder FR", "roles": [ROLE_RESEARCHER]}],
+            interest_holders=[{"type": "person", "name": "Interest Holder FR", "roles": [ROLE_RESEARCHER]}],
             language="fr",
         )
         r = self.one_authz_post(self._list_url(ds), json=payload)
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("stakeholders", r.json())
+        self.assertIn("interest_holders", r.json())
 
     def test_update_translation_primary_contact_role_change_rejected(self):
         # existing translation, PUT changes roles → 400
@@ -387,12 +387,12 @@ class DatasetTranslationValidationTest(AuthzAPITestCase, PhenoTestCase):
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("keywords", r.json())
 
-    def test_create_translation_stakeholders_grow_rejected(self):
-        # canonical has 1 stakeholder; translation sends 2 → 400
-        stakeholder = {"type": "person", "name": "A", "roles": [ROLE_PI]}
-        ds = self._make_dataset(stakeholders=[stakeholder])
+    def test_create_translation_interest_holders_grow_rejected(self):
+        # canonical has 1 interest holder; translation sends 2 → 400
+        interest_holder = {"type": "person", "name": "A", "roles": [ROLE_PI]}
+        ds = self._make_dataset(interest_holders=[interest_holder])
         payload = self._payload(
-            stakeholders=[
+            interest_holders=[
                 {"type": "person", "name": "A FR", "roles": [ROLE_PI]},
                 {"type": "person", "name": "B FR", "roles": [ROLE_RESEARCHER]},
             ],
@@ -400,7 +400,7 @@ class DatasetTranslationValidationTest(AuthzAPITestCase, PhenoTestCase):
         )
         r = self.one_authz_post(self._list_url(ds), json=payload)
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("stakeholders", r.json())
+        self.assertIn("interest_holders", r.json())
 
     def test_update_translation_array_grows_rejected(self):
         # existing translation, PUT adds keyword → 400
