@@ -2,7 +2,8 @@ from asgiref.sync import async_to_sync
 from bento_lib.auth.permissions import P_QUERY_DATA
 from django.db.models import F
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema, extend_schema_view, inline_serializer
+from drf_spectacular.types import OpenApiTypes
 from rest_framework import serializers, status
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.request import Request as DrfRequest
@@ -50,15 +51,15 @@ BIOSAMPLE_SELECT_REL = (
 )
 
 
+@extend_schema_view(
+    list=extend_schema(description="List biosamples."),
+    create=extend_schema(description="Create a biosample."),
+    retrieve=extend_schema(description="Retrieve a biosample by ID."),
+    update=extend_schema(description="Replace a biosample by ID."),
+    partial_update=extend_schema(description="Partially update a biosample by ID."),
+    destroy=extend_schema(description="Delete a biosample by ID."),
+)
 class BiosampleViewSet(PhenopacketsModelViewSet):
-    """
-    get:
-    Return a list of all existing biosamples
-
-    post:
-    Create a new biosample
-    """
-
     serializer_class = s.BiosampleSerializer
     filter_backends = [DjangoFilterBackend]
     filterset_class = f.BiosampleFilter
@@ -75,15 +76,15 @@ class BiosampleViewSet(PhenopacketsModelViewSet):
         )
 
 
+@extend_schema(
+    methods=["GET"],
+    description="Return a list of all existing biosamples.",
+)
+@extend_schema(
+    methods=["POST"],
+    description="Return a list of biosamples based on a list of ids.",
+)
 class BiosampleBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
-    """
-    get:
-    Return a list of all existing biosamples
-
-    post:
-    Filter biosamples by a list of ids
-    """
-
     serializer_class = s.BiosampleSerializer
     filter_backends = [DjangoFilterBackend]
     filterset_class = f.BiosampleFilter
@@ -137,8 +138,22 @@ class BiosampleBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
         serializer = s.BiosampleSerializer(queryset, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    @action(detail=False, methods=["GET"])
+    @extend_schema(
+        responses=inline_serializer(
+            name="BiosampleExportField",
+            fields={
+                "key": serializers.CharField(),
+                "label": serializers.CharField(),
+            },
+            many=True,
+        ),
+    )
+    @action(detail=False, methods=["GET"], filter_backends=[], pagination_class=None)
     def export_fields(self, _request: DrfRequest, *_args, **_kwargs):
+        """
+        Return the available biosample export fields as key and label pairs.
+        These are the columns available when exporting biosample data.
+        """
         return Response(BiosamplesCSVRenderer.field_choices())
 
 
@@ -164,15 +179,15 @@ PHENOPACKET_SELECT_REL = (
 )
 
 
+@extend_schema_view(
+    list=extend_schema(description="List phenopackets."),
+    create=extend_schema(description="Create a phenopacket."),
+    retrieve=extend_schema(description="Retrieve a phenopacket by ID."),
+    update=extend_schema(description="Replace a phenopacket by ID."),
+    partial_update=extend_schema(description="Partially update a phenopacket by ID."),
+    destroy=extend_schema(description="Delete a phenopacket by ID."),
+)
 class PhenopacketViewSet(PhenopacketsModelViewSet):
-    """
-    get:
-    Return a list of all existing phenopackets
-
-    post:
-    Create a new phenopacket
-    """
-
     serializer_class = s.PhenopacketSerializer
     filter_backends = [DjangoFilterBackend]
     filterset_class = f.PhenopacketFilter
@@ -191,13 +206,10 @@ class PhenopacketViewSet(PhenopacketsModelViewSet):
 
 
 @extend_schema(
-    description="Chord phenopacket schema that can be shared with data providers",
     responses={
-        200: inline_serializer(
-            name="chord_phenopacket_schema_response",
-            fields={
-                "PHENOPACKET_SCHEMA": serializers.JSONField(),
-            },
+        status.HTTP_200_OK: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            examples=[OpenApiExample("Phenopacket schema", value=PHENOPACKET_SCHEMA)],
         )
     },
 )
@@ -205,7 +217,6 @@ class PhenopacketViewSet(PhenopacketsModelViewSet):
 @permission_classes([BentoAllowAny])
 def get_chord_phenopacket_schema(_request):
     """
-    get:
     Chord phenopacket schema that can be shared with data providers.
     """
     # TODO: project-scope
@@ -216,8 +227,7 @@ def get_chord_phenopacket_schema(_request):
 @permission_classes([BentoAllowAny])
 def get_chord_phenopacket_subschema(_request, subschema: str):
     """
-    get:
-    Chord phenopacket schema that can be shared with data providers.
+    Chord phenopacket subschema that can be shared with data providers.
     """
     # TODO: project-scope
     schema = phenopacket_resolver.lookup(ref=f"{phenopacket_base_uri}/{subschema}").contents

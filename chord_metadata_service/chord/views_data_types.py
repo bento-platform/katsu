@@ -1,33 +1,43 @@
 import asyncio
+from collections.abc import Callable
 
+from adrf.decorators import api_view
 from bento_lib.auth.permissions import P_DELETE_DATA
 from bento_lib.auth.resources import build_resource
 from bento_lib.responses import errors
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
-
-from adrf.decorators import api_view
-from rest_framework import status
+from drf_spectacular.utils import OpenApiResponse, OpenApiTypes, extend_schema, extend_schema_view
+from rest_framework import serializers, status
 from rest_framework.decorators import permission_classes
 from rest_framework.request import Request as DrfRequest
 from rest_framework.response import Response
 
-from typing import Callable
-
 from chord_metadata_service.authz.middleware import authz_middleware as authz
 from chord_metadata_service.authz.permissions import BentoAllowAny, BentoDeferToHandler
 from chord_metadata_service.authz.types import DataPermissions
+from chord_metadata_service.cleanup.run_all import run_all_cleanup
 from chord_metadata_service.discovery.censorship import thresholded_count
 from chord_metadata_service.discovery.exceptions import DiscoveryScopeException
 from chord_metadata_service.discovery.scope import ValidatedDiscoveryScope, get_request_discovery_scope
 from chord_metadata_service.discovery.utils import get_discovery_data_type_permissions
-from chord_metadata_service.cleanup.run_all import run_all_cleanup
 from chord_metadata_service.experiments.models import Experiment
 from chord_metadata_service.logger import logger
 from chord_metadata_service.phenopackets.models import Phenopacket
 
 from . import data_types as dt
 from .models import Dataset, Project
+
+
+class DataTypeResponseSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    label = serializers.CharField()
+    queryable = serializers.BooleanField()
+    schema = serializers.JSONField()
+    metadata_schema = serializers.JSONField()
+    count = serializers.IntegerField(required=False)
+    last_ingested = serializers.DateTimeField(allow_null=True)
+
 
 QUERYSET_FN: dict[str, Callable] = {
     dt.DATA_TYPE_EXPERIMENT: lambda dataset_id: Experiment.objects.filter(dataset_id=dataset_id),
@@ -97,6 +107,10 @@ async def make_data_type_response_object(
     }
 
 
+@extend_schema(
+    description="List supported data types in the requested discovery scope.",
+    responses={status.HTTP_200_OK: DataTypeResponseSerializer(many=True)},
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 async def data_type_list(request: DrfRequest):
@@ -124,6 +138,10 @@ async def data_type_list(request: DrfRequest):
     return Response(dt_response)
 
 
+@extend_schema(
+    description="Return the supported data type details in the requested discovery scope.",
+    responses={status.HTTP_200_OK: DataTypeResponseSerializer},
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 async def data_type_detail(request: DrfRequest, data_type: str):
@@ -149,6 +167,10 @@ async def data_type_detail(request: DrfRequest, data_type: str):
     )
 
 
+@extend_schema(
+    description="Return the JSON Schema describing the selected data type's data.",
+    responses={status.HTTP_200_OK: OpenApiTypes.OBJECT},
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 async def data_type_schema(_request: DrfRequest, data_type: str):
@@ -159,6 +181,10 @@ async def data_type_schema(_request: DrfRequest, data_type: str):
     return Response(dt.DATA_TYPES[data_type]["schema"])
 
 
+@extend_schema(
+    description="Return the metadata JSON Schema for the selected data type.",
+    responses={status.HTTP_200_OK: OpenApiTypes.OBJECT},
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 async def data_type_metadata_schema(_request: DrfRequest, data_type: str):
@@ -168,6 +194,10 @@ async def data_type_metadata_schema(_request: DrfRequest, data_type: str):
     return Response(dt.DATA_TYPES[data_type]["metadata_schema"])
 
 
+@extend_schema(
+    description="List supported data types and their counts for the specified dataset.",
+    responses={status.HTTP_200_OK: DataTypeResponseSerializer(many=True)},
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 async def dataset_data_type_summary(request: DrfRequest, identifier: str):
@@ -191,6 +221,16 @@ async def dataset_data_type_summary(request: DrfRequest, identifier: str):
     return Response(dt_response)
 
 
+@extend_schema_view(
+    get=extend_schema(
+        description="Return details and counts for a data type in the dataset.",
+        responses={status.HTTP_200_OK: DataTypeResponseSerializer},
+    ),
+    delete=extend_schema(
+        description="Delete all records of this data type from the dataset.",
+        responses={status.HTTP_204_NO_CONTENT: OpenApiResponse(description="Data type records deleted.")},
+    ),
+)
 @api_view(["GET", "DELETE"])
 @permission_classes([BentoDeferToHandler])
 async def dataset_data_type(request: DrfRequest, identifier: str, data_type: str):

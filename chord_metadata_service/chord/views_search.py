@@ -8,12 +8,14 @@ from bento_lib.auth.permissions import P_QUERY_DATA
 from bento_lib.responses import errors
 from bento_lib.search import build_search_response, postgres
 from datetime import datetime
+from drf_spectacular.utils import extend_schema, inline_serializer
 from django.db import connection
 from django.db.models import Count, F, Q, QuerySet
 from django.db.models.functions import Coalesce
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.core.exceptions import ValidationError
 from psycopg2 import sql
+from rest_framework import serializers
 from rest_framework.decorators import permission_classes
 from rest_framework.request import Request as DrfRequest
 from rest_framework.response import Response
@@ -43,6 +45,7 @@ from chord_metadata_service.restapi.utils import build_experiments_by_subject, g
 
 from .data_types import DATA_TYPE_EXPERIMENT, DATA_TYPE_PHENOPACKET, DATA_TYPES
 from .models import Dataset, Project
+from .api_views import DatasetSummarySerializer
 
 OUTPUT_FORMAT_VALUES_LIST = "values_list"
 OUTPUT_FORMAT_BENTO_SEARCH_RESULT = "bento_search_result"
@@ -457,9 +460,14 @@ DATASET_DATA_TYPE_SUMMARY_FUNCTIONS = {
 }
 
 
+@extend_schema(
+    operation_id="chord_dataset_summary",
+    responses={status.HTTP_200_OK: DatasetSummarySerializer},
+)
 @async_api_view(["GET"])
 @permission_classes([BentoAllowAny])
 async def dataset_summary(request: DrfRequest, identifier: str):
+    """Return phenopacket and experiment statistics for a dataset"""
     try:
         dataset = await Dataset.objects.aget(identifier=identifier)
     except (Dataset.DoesNotExist, ValidationError) as e:
@@ -481,9 +489,28 @@ async def dataset_summary(request: DrfRequest, identifier: str):
     return Response({d: s for d, s in zip(DATASET_DATA_TYPE_SUMMARY_FUNCTIONS.keys(), summaries)})
 
 
+@extend_schema(
+    responses={
+        status.HTTP_200_OK: inline_serializer(
+            name="DatasetCountsResponse",
+            fields={
+                "counts": inline_serializer(
+                    name="DatasetCount",
+                    fields={
+                        "count_entity": serializers.CharField(),
+                        "value": serializers.FloatField(),
+                        "description": serializers.CharField(),
+                    },
+                    many=True,
+                )
+            },
+        ),
+    }
+)
 @async_api_view(["GET"])
 @permission_classes([BentoAllowAny])
 async def dataset_counts(request: DrfRequest, identifier: str):
+    """Return the count entries for a dataset"""
     dataset = await Dataset.objects.filter(identifier=identifier).afirst()
     if dataset is None:
         return Response(errors.not_found_error("Dataset not found"), status=status.HTTP_404_NOT_FOUND)

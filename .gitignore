@@ -45,6 +45,9 @@ config.json
 # MacOS
 .DS_Store
 
+# drf-spectacular
+schema.yml
+
 static/
 tmp/
 chord_metadata_service/vrs

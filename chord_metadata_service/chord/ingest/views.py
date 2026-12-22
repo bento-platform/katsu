@@ -6,6 +6,7 @@ from bento_lib.auth.permissions import P_INGEST_DATA
 from bento_lib.auth.resources import build_resource
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from drf_spectacular.utils import OpenApiRequest, OpenApiResponse, extend_schema
 from structlog.stdlib import BoundLogger
 from rest_framework import status
 from rest_framework.decorators import permission_classes
@@ -18,6 +19,7 @@ from bento_lib.responses import errors
 from chord_metadata_service.authz.middleware import authz_middleware
 from chord_metadata_service.authz.permissions import BentoDeferToHandler
 from chord_metadata_service.chord.models import Dataset
+from chord_metadata_service.experiments.schemas import EXPERIMENT_RESULT_SCHEMA
 from chord_metadata_service.logger import logger
 from . import experiments
 from . import WORKFLOW_INGEST_FUNCTION_MAP
@@ -59,6 +61,17 @@ def call_ingest_function_and_handle(
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@extend_schema(
+    description=(
+        "Ingest derived experiment results into the dataset. Submit a JSON array of experiment-result objects; each "
+        "result is associated with an experiment using `extra_properties.derived_from`. Results that cannot be "
+        "associated with an experiment are skipped."
+    ),
+    request=OpenApiRequest({"type": "array", "items": EXPERIMENT_RESULT_SCHEMA}),
+    responses={
+        status.HTTP_204_NO_CONTENT: OpenApiResponse(description="Experiment results ingested."),
+    },
+)
 @api_view(["POST"])
 @permission_classes([BentoDeferToHandler])
 async def ingest_derived_experiment_results(request: DrfRequest, dataset_id: str):
@@ -87,6 +100,16 @@ async def ingest_derived_experiment_results(request: DrfRequest, dataset_id: str
     )
 
 
+@extend_schema(
+    description=(
+        "Ingest data into the dataset using the selected workflow. `phenopackets_json` accepts a Phenopacket object "
+        "or an array of Phenopacket objects. `experiments_json` accepts an object containing an `experiments` array "
+        "and an optional `resources` array. See Phenopackets and Experiments schemas."
+    ),
+    responses={
+        status.HTTP_204_NO_CONTENT: OpenApiResponse(description="Ingestion completed."),
+    },
+)
 @api_view(["POST"])
 @permission_classes([BentoDeferToHandler])
 async def ingest_into_dataset(request: DrfRequest, dataset_id: str, workflow_id: str):
