@@ -1,7 +1,15 @@
 from asgiref.sync import async_to_sync
 from bento_lib.auth.permissions import P_DOWNLOAD_METADATA, P_QUERY_DATA
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import (
+    OpenApiExample,
+    OpenApiParameter,
+    OpenApiResponse,
+    OpenApiTypes,
+    extend_schema,
+    extend_schema_view,
+    inline_serializer,
+)
 from rest_framework import serializers, status
 from rest_framework.settings import api_settings
 from rest_framework.decorators import action, api_view, permission_classes
@@ -42,15 +50,15 @@ EXPERIMENT_SELECT_REL = ("instrument",)
 EXPERIMENT_PREFETCH = ("experiment_results", "experiment_results__experiments__dataset", "biosample__individual")
 
 
+@extend_schema_view(
+    list=extend_schema(description="List experiments."),
+    create=extend_schema(description="Create an experiment."),
+    retrieve=extend_schema(description="Retrieve an experiment by ID."),
+    update=extend_schema(description="Replace an experiment by ID."),
+    partial_update=extend_schema(description="Partially update an experiment by ID."),
+    destroy=extend_schema(description="Delete an experiment by ID."),
+)
 class ExperimentViewSet(BentoAuthzScopedModelViewSet):
-    """
-    get:
-    Return a list of all existing experiments
-
-    post:
-    Create a new experiment
-    """
-
     data_type = DATA_TYPE_EXPERIMENT
 
     serializer_class = ExperimentSerializer
@@ -70,19 +78,20 @@ class ExperimentViewSet(BentoAuthzScopedModelViewSet):
         )
 
 
+@extend_schema(
+    methods=["GET"],
+    description="Return a list of all existing experiments.",
+)
+@extend_schema(
+    methods=["POST"],
+    description="Return a list of experiments based on a list of ids.",
+)
 class ExperimentBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
-    """
-    get:
-    Return a list of all existing experiments
-
-    post:
-    return a list of experiments based on a list of ids
-    """
-
     serializer_class = ExperimentSerializer
     pagination_class = BatchResultsSetPagination
     renderer_classes = (*api_settings.DEFAULT_RENDERER_CLASSES, PhenopacketsRenderer, ExperimentCSVRenderer)
     content_negotiation_class = FormatInPostContentNegotiation
+    # schema = BatchSchema()
 
     data_type = DATA_TYPE_EXPERIMENT
 
@@ -132,20 +141,34 @@ class ExperimentBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
         serializer = ExperimentSerializer(queryset, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    @action(detail=False, methods=["GET"])
+    @extend_schema(
+        responses=inline_serializer(
+            name="ExperimentExportField",
+            fields={
+                "key": serializers.CharField(),
+                "label": serializers.CharField(),
+            },
+            many=True,
+        ),
+    )
+    @action(detail=False, methods=["GET"], pagination_class=None)
     def export_fields(self, _request: DrfRequest, *_args, **_kwargs):
+        """
+        Return the available experiment export fields as key and label pairs.
+        These are the columns available when exporting experiment data.
+        """
         return Response(ExperimentCSVRenderer.field_choices())
 
 
+@extend_schema_view(
+    list=extend_schema(description="List experiment results."),
+    create=extend_schema(description="Create an experiment result."),
+    retrieve=extend_schema(description="Retrieve an experiment result by ID."),
+    update=extend_schema(description="Replace an experiment result by ID."),
+    partial_update=extend_schema(description="Partially update an experiment result by ID."),
+    destroy=extend_schema(description="Delete an experiment result by ID."),
+)
 class ExperimentResultViewSet(BentoAuthzScopedModelViewSet):
-    """
-    get:
-    Return a list of all existing experiment results
-
-    post:
-    Create a new experiment result
-    """
-
     data_type = DATA_TYPE_EXPERIMENT
 
     serializer_class = ExperimentResultSerializer
@@ -161,15 +184,15 @@ class ExperimentResultViewSet(BentoAuthzScopedModelViewSet):
         )
 
 
+@extend_schema(
+    methods=["GET"],
+    description="Return a list of all existing experiment results.",
+)
+@extend_schema(
+    methods=["POST"],
+    description="Return a list of experiment results based on a list of ids.",
+)
 class ExperimentResultBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
-    """
-    get:
-    Return a list of all existing experiment results
-
-    post:
-    return a list of experiment results based on a list of ids
-    """
-
     serializer_class = ExperimentResultSerializer
     pagination_class = BatchResultsSetPagination
     renderer_classes = (
@@ -238,19 +261,30 @@ class ExperimentResultBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
         serializer = ExperimentResultSerializer(queryset, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    @action(detail=False, methods=["GET"])
+    @extend_schema(
+        responses=inline_serializer(
+            name="ExperimentResultExportField",
+            fields={
+                "key": serializers.CharField(),
+                "label": serializers.CharField(),
+            },
+            many=True,
+        ),
+    )
+    @action(detail=False, methods=["GET"], pagination_class=None)
     def export_fields(self, _request: DrfRequest, *_args, **_kwargs):
+        """
+        Return the available experiment result export fields as key and label pairs.
+        These are the columns available when exporting experiment result data.
+        """
         return Response(ExperimentResultCSVRenderer.field_choices())
 
 
 @extend_schema(
-    description="Experiment schema",
     responses={
-        200: inline_serializer(
-            name="get_experiment_schema_response",
-            fields={
-                "EXPERIMENT_SCHEMA": serializers.JSONField(),
-            },
+        status.HTTP_200_OK: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            examples=[OpenApiExample("Experiment schema", value=EXPERIMENT_SCHEMA)],
         )
     },
 )
@@ -258,19 +292,32 @@ class ExperimentResultBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
 @permission_classes([BentoAllowAny])
 def get_experiment_schema(_request):
     """
-    get:
-    Experiment schema
+    Experiment schema that can be shared with data providers.
     """
     # TODO: project-scope
     return Response(EXPERIMENT_SCHEMA)
 
 
+@extend_schema(
+    parameters=[
+        OpenApiParameter(
+            name="subschema",
+            location=OpenApiParameter.PATH,
+            description="Path of an experiment subschema, for example instrument.",
+        ),
+    ],
+    responses={
+        status.HTTP_200_OK: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            examples=[OpenApiExample("Instrument schema", value=EXPERIMENT_SCHEMA["properties"]["instrument"])],
+        ),
+    },
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 def get_experiment_subschema(_request, subschema: str):
     """
-    get:
-    Experiment sub-schema
+    Experiment subschema that can be shared with data providers.
     """
     # TODO: project-scope
     schema = experiment_resolver.lookup(ref=f"{experiment_base_uri}/{subschema}").contents

@@ -1,18 +1,18 @@
 import asyncio
 from collections.abc import Iterable
+from datetime import datetime
 
 from adrf.views import APIView
 from asgiref.sync import async_to_sync
-from bento_lib.auth.permissions import Permission, P_QUERY_DATA
+from bento_lib.auth.permissions import P_QUERY_DATA, Permission
 from bento_lib.responses import errors
 from bento_lib.search import build_search_response
-from datetime import datetime
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.core.exceptions import ValidationError
 from django.db.models import Count, F, Prefetch, Q, QuerySet
 from django.db.models.functions import Coalesce
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
 from rest_framework import filters, serializers, status
 from rest_framework.decorators import action
 from rest_framework.request import Request as DrfRequest
@@ -20,11 +20,11 @@ from rest_framework.response import Response
 from rest_framework.settings import api_settings
 
 from chord_metadata_service.authz.middleware import authz_middleware
-from chord_metadata_service.authz.viewset import BentoAuthzScopedModelViewSet, BentoAuthzScopedModelGenericListViewSet
+from chord_metadata_service.authz.viewset import BentoAuthzScopedModelGenericListViewSet, BentoAuthzScopedModelViewSet
 from chord_metadata_service.chord import data_types as dts
 from chord_metadata_service.discovery import responses as dres
 from chord_metadata_service.discovery.censorship import get_threshold, thresholded_count
-from chord_metadata_service.discovery.exceptions import DiscoveryScopeException, DiscoveryEmptyException
+from chord_metadata_service.discovery.exceptions import DiscoveryEmptyException, DiscoveryScopeException
 from chord_metadata_service.discovery.filtering import discovery_filter_queryset
 from chord_metadata_service.discovery.pydantic_models import DiscoveryQuery
 from chord_metadata_service.discovery.scope import ValidatedDiscoveryScope, get_request_discovery_scope
@@ -42,15 +42,15 @@ from chord_metadata_service.phenopackets.api_views import (
 from chord_metadata_service.phenopackets.models import Biosample, Phenopacket
 from chord_metadata_service.phenopackets.serializers import PhenopacketSerializer
 from chord_metadata_service.restapi.api_renderers import (
-    PhenopacketsRenderer,
+    IndividualBentoSearchRenderer,
     IndividualCSVRenderer,
     IndividualXLSXRenderer,
-    IndividualBentoSearchRenderer,
+    PhenopacketsRenderer,
     csv_fields_error_response,
 )
 from chord_metadata_service.restapi.constants import MODEL_ID_PATTERN
-from chord_metadata_service.restapi.pagination import LargeResultsSetPagination, BatchResultsSetPagination
 from chord_metadata_service.restapi.negociation import FormatInPostContentNegotiation
+from chord_metadata_service.restapi.pagination import BatchResultsSetPagination, LargeResultsSetPagination
 from chord_metadata_service.restapi.utils import (
     build_experiments_by_subject,
     get_biosamples_with_experiment_details,
@@ -59,7 +59,7 @@ from chord_metadata_service.restapi.utils import (
 
 from .filters import IndividualFilter
 from .models import Individual
-from .serializers import IndividualSerializer
+from .serializers import IndividualExportFieldSerializer, IndividualSerializer
 
 OUTPUT_FORMAT_BENTO_SEARCH_RESULT = "bento_search_result"
 
@@ -103,16 +103,15 @@ def _scoped_individual_prefetches(
     )
 
 
+@extend_schema_view(
+    list=extend_schema(description="List individuals."),
+    create=extend_schema(description="Create an individual."),
+    retrieve=extend_schema(description="Retrieve an individual by ID."),
+    update=extend_schema(description="Replace an individual by ID."),
+    partial_update=extend_schema(description="Partially update an individual by ID."),
+    destroy=extend_schema(description="Delete an individual by ID."),
+)
 class IndividualViewSet(BentoAuthzScopedModelViewSet):
-    """
-    get:
-    Return a list of all existing individuals
-
-    post:
-    Create a new individual
-
-    """
-
     serializer_class = IndividualSerializer
     pagination_class = LargeResultsSetPagination
     renderer_classes = (
@@ -135,8 +134,15 @@ class IndividualViewSet(BentoAuthzScopedModelViewSet):
             return P_QUERY_DATA
         return super().permission_from_request(request)
 
-    @action(detail=False, methods=["GET"])
+    @extend_schema(
+        responses=IndividualExportFieldSerializer(many=True),
+    )
+    @action(detail=False, methods=["GET"], filter_backends=[], pagination_class=None)
     def export_fields(self, _request: DrfRequest, *_args, **_kwargs):
+        """
+        Return the available individual export fields as key and label pairs.
+        These are the columns available when exporting individual data.
+        """
         return Response(IndividualCSVRenderer.field_choices())
 
     @async_to_sync
@@ -207,8 +213,16 @@ class IndividualViewSet(BentoAuthzScopedModelViewSet):
 
         return super().list(request, *args, **kwargs)
 
+    @extend_schema(
+        responses={
+            status.HTTP_200_OK: PhenopacketSerializer,
+        }
+    )
     @action(detail=True, methods=["GET", "POST"])
     def phenopackets(self, request: DrfRequest, *_args, **_kwargs):
+        """
+        Return the phenopackets associated with an individual.
+        """
         scope = async_to_sync(get_request_discovery_scope)(request)
 
         individual = self.get_object()
@@ -229,6 +243,14 @@ class IndividualViewSet(BentoAuthzScopedModelViewSet):
         )
 
 
+@extend_schema(
+    methods=["GET"],
+    description="Return a list of all existing individuals.",
+)
+@extend_schema(
+    methods=["POST"],
+    description="Return a list of individuals based on a list of ids.",
+)
 class IndividualBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
     serializer_class = IndividualSerializer
     pagination_class = BatchResultsSetPagination
@@ -249,8 +271,15 @@ class IndividualBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
             return P_QUERY_DATA
         return super().permission_from_request(request)
 
-    @action(detail=False, methods=["GET"])
+    @extend_schema(
+        responses=IndividualExportFieldSerializer(many=True),
+    )
+    @action(detail=False, methods=["GET"], pagination_class=None)
     def export_fields(self, _request: DrfRequest, *_args, **_kwargs):
+        """
+        Return the available individual export fields as key and label pairs.
+        These are the columns available when exporting individual data.
+        """
         return Response(IndividualCSVRenderer.field_choices())
 
     def list(self, request, *args, **kwargs):
@@ -284,7 +313,6 @@ class IndividualBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
 
 # noinspection PyMethodMayBeStatic
 @extend_schema(
-    description="Individual list available in public endpoint",
     responses={
         200: inline_serializer(
             name="PublicListIndividuals_response",
@@ -295,10 +323,7 @@ class IndividualBatchViewSet(BentoAuthzScopedModelGenericListViewSet):
     },
 )
 class PublicListIndividuals(APIView):
-    """
-    View to return only count of all individuals after filtering.
-    """
-
+    """Search individuals in the public discovery scope."""
     async def get(self, request, *_args, **_kwargs):
         try:
             discovery_scope = await get_request_discovery_scope(request)

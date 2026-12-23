@@ -2,6 +2,9 @@ import asyncio
 
 from adrf.decorators import api_view
 from bento_lib.responses import errors
+from bento_lib.service_info.types import GA4GHServiceInfo
+from drf_spectacular.plumbing import resolve_type_hint
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import permission_classes
 from rest_framework.request import Request as DrfRequest
@@ -22,22 +25,34 @@ from chord_metadata_service.restapi.models import SchemaType
 OVERVIEW_AGE_BIN_SIZE = 10
 
 
+@extend_schema(
+    responses={
+        status.HTTP_200_OK: resolve_type_hint(GA4GHServiceInfo),
+    }
+)
 @api_view()
 @permission_classes([BentoAllowAny])
 async def service_info(_request: DrfRequest):
     """
-    get:
     Return service info
     """
 
     return Response(await get_service_info())
 
 
+@extend_schema(
+    responses={
+        status.HTTP_200_OK: {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "example": dict(SchemaType.choices),
+        },
+    }
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 def extra_properties_schema_types(_request: DrfRequest):
     """
-    get:
     Extra properties schema types
     """
     schema_types = dict(SchemaType.choices)
@@ -48,7 +63,6 @@ def extra_properties_schema_types(_request: DrfRequest):
 @permission_classes([BentoDeferToHandler])  # careful here since it's private - mark authz done as we go.
 async def search_overview(request: DrfRequest):
     """
-    get+post:
     Overview statistics of a list of patients (associated with a search result)
     - Parameter
         - id: a list of patient ids

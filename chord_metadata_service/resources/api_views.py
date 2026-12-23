@@ -1,5 +1,6 @@
 from asgiref.sync import async_to_sync
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.settings import api_settings
 
 from chord_metadata_service.authz.viewset import BentoAuthzScopedModelViewSet
@@ -13,16 +14,15 @@ from .models import Resource
 from .serializers import ResourceSerializer
 
 
+@extend_schema_view(
+    list=extend_schema(description="List resources."),
+    create=extend_schema(description="Create a resource."),
+    retrieve=extend_schema(description="Retrieve a resource by ID."),
+    update=extend_schema(description="Replace a resource by ID."),
+    partial_update=extend_schema(description="Partially update a resource by ID."),
+    destroy=extend_schema(description="Delete a resource by ID."),
+)
 class ResourceViewSet(BentoAuthzScopedModelViewSet):
-    """
-    get:
-    Return a list of all existing resources
-
-    post:
-    Create a new resource
-
-    """
-
     data_type = DATA_TYPE_PHENOPACKET
 
     serializer_class = ResourceSerializer

@@ -15,7 +15,8 @@ from bento_lib.responses import errors
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Prefetch
 from django.http import Http404
-from rest_framework import status
+from drf_spectacular.utils import extend_schema, extend_schema_view
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.request import Request as DrfRequest
 from rest_framework.response import Response
@@ -91,15 +92,14 @@ class CHORDPublicModelViewSet(ModelViewSet):
         return await sync_to_async(self.get_object)()
 
 
+@extend_schema_view(
+    list=extend_schema(description="List projects."),
+    retrieve=extend_schema(description="Retrieve a project by ID."),
+    update=extend_schema(description="Replace a project by ID."),
+    partial_update=extend_schema(description="Partially update a project by ID."),
+    destroy=extend_schema(description="Delete a project by ID."),
+)
 class ProjectViewSet(CHORDPublicModelViewSet):
-    """
-    get:
-    Return a list of all existing projects
-
-    post:
-    Create a new project
-    """
-
     queryset = Project.objects.prefetch_related("datasets__translations", "project_schemas").order_by("identifier")
     serializer_class = ProjectSerializer
 
@@ -122,6 +122,7 @@ class ProjectViewSet(CHORDPublicModelViewSet):
         return context
 
     @async_to_sync
+    @extend_schema(description="Create a project.")
     async def create(self, request, *args, **kwargs):
         if not (await authz.async_evaluate_one(request, RESOURCE_EVERYTHING, P_CREATE_PROJECT)):
             return forbidden(request)
@@ -130,6 +131,7 @@ class ProjectViewSet(CHORDPublicModelViewSet):
         return await sync_to_async(super().create)(request, *args, **kwargs)
 
     @async_to_sync
+    @extend_schema(description="Replace a project by ID.")
     async def update(self, request, *args, **kwargs):
         try:
             project = await self.get_obj_async()
@@ -145,6 +147,7 @@ class ProjectViewSet(CHORDPublicModelViewSet):
         return await sync_to_async(super().update)(request, *args, **kwargs)
 
     @async_to_sync
+    @extend_schema(description="Delete a project by ID.")
     async def destroy(self, request, *args, **kwargs):
         try:
             project = await self.get_obj_async()
@@ -160,6 +163,24 @@ class ProjectViewSet(CHORDPublicModelViewSet):
         return await sync_to_async(super().destroy)(request, *args, **kwargs)
 
 
+class DatasetDataTypeSummarySerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    data_type_specific = serializers.DictField(child=serializers.DictField())
+
+
+class DatasetSummarySerializer(serializers.Serializer):
+    phenopacket = DatasetDataTypeSummarySerializer()
+    experiment = DatasetDataTypeSummarySerializer()
+
+
+@extend_schema_view(
+    list=extend_schema(description="List datasets."),
+    create=extend_schema(description="Create a dataset."),
+    retrieve=extend_schema(description="Retrieve a dataset by ID."),
+    update=extend_schema(description="Replace a dataset by ID."),
+    partial_update=extend_schema(description="Partially update a dataset by ID."),
+    destroy=extend_schema(description="Delete a dataset by ID."),
+)
 class DatasetViewSet(CHORDPublicModelViewSet):
     queryset = Dataset.objects.all()
     serializer_class = DatasetSerializer
@@ -303,8 +324,15 @@ class DatasetViewSet(CHORDPublicModelViewSet):
         authz.mark_authz_done(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(detail=True, methods=["get"], url_path="resources", url_name="resources")
+    @extend_schema(
+        responses={status.HTTP_200_OK: ResourceSerializer(many=True)},
+    )
+    @action(detail=True, methods=["get"], url_path="resources", url_name="resources", pagination_class=None,)
     def resources(self, request, *_args, **_kwargs):
+        """
+        Return a list of all resources associated with the dataset
+        """
+
         try:
             dataset = self.get_object()
         except Http404:
@@ -313,8 +341,17 @@ class DatasetViewSet(CHORDPublicModelViewSet):
         return Response(ResourceSerializer(dataset.resources, many=True).data)
 
     @async_to_sync
+    @extend_schema(
+        operation_id="api_dataset_summary",
+        responses={status.HTTP_200_OK: DatasetSummarySerializer},
+    )
     @action(detail=True, methods=["get"], url_path="summary", url_name="summary", permission_classes=[BentoAllowAny])
     async def summary(self, request, **kwargs):
+        """
+        Return phenopacket and experiment statistics for this dataset.
+        Counts are subject to permissions and discovery rules.
+        """
+
         identifier = self.kwargs["identifier"]
         try:
             dataset = await Dataset.objects.aget(identifier=identifier)
@@ -345,6 +382,17 @@ class DatasetViewSet(CHORDPublicModelViewSet):
         return Response(dict(zip(summary_functions.keys(), summaries)))
 
     @async_to_sync
+    @extend_schema(
+        methods=["GET"],
+        description="List translations for this dataset.",
+        responses=DatasetTranslationSerializer(many=True),
+    )
+    @extend_schema(
+        methods=["POST"],
+        description="Add a new translation to this dataset.",
+        request=DatasetTranslationSerializer,
+        responses={status.HTTP_201_CREATED: DatasetTranslationSerializer},
+    )
     @action(
         detail=True,
         methods=["get", "post"],
@@ -426,19 +474,17 @@ class DatasetViewSet(CHORDPublicModelViewSet):
         return await sync_to_async(_update)()
 
 
+@extend_schema_view(
+    list=extend_schema(description="List ProjectJsonSchemas."),
+    retrieve=extend_schema(description="Retrieve a ProjectJsonSchema by ID."),
+    partial_update=extend_schema(description="Partially update a ProjectJsonSchema by ID."),
+)
 class ProjectJsonSchemaViewSet(CHORDPublicModelViewSet):
-    """
-    get:
-    Return list of ProjectJsonSchema
-
-    post:
-    Create a new ProjectJsonSchema
-    """
-
     queryset = ProjectJsonSchema.objects.all().order_by("project_id")
     serializer_class = ProjectJsonSchemaSerializer
 
     @async_to_sync
+    @extend_schema(description="Create a ProjectJsonSchema.")
     async def create(self, request, *args, **kwargs):
         project_id = request.data.get("project")
 
@@ -452,6 +498,7 @@ class ProjectJsonSchemaViewSet(CHORDPublicModelViewSet):
         return await sync_to_async(super().create)(request, *args, **kwargs)
 
     @async_to_sync
+    @extend_schema(description="Replace a ProjectJsonSchema by ID.")
     async def update(self, request, *args, **kwargs):
         try:
             pjs = await self.get_obj_async()
@@ -465,6 +512,7 @@ class ProjectJsonSchemaViewSet(CHORDPublicModelViewSet):
         return await sync_to_async(super().update)(request, *args, **kwargs)
 
     @async_to_sync
+    @extend_schema(description="Delete a ProjectJsonSchema by ID.")
     async def destroy(self, request, *args, **kwargs):
         try:
             pjs = await self.get_obj_async()

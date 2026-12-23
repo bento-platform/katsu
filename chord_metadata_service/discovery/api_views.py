@@ -3,12 +3,19 @@ import math
 
 from adrf.decorators import api_view
 from asgiref.sync import sync_to_async
-from bento_lib.discovery import SearchSection, DiscoveryEntity
+from bento_lib.discovery import DiscoveryConfigRules, SearchSection, DiscoveryEntity
 from bento_lib.responses import errors
 from collections import defaultdict
 from django.core.exceptions import FieldError, ValidationError
 from django.db.models import QuerySet, Q, Count
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import (
+    extend_schema,
+    inline_serializer,
+    OpenApiResponse,
+    OpenApiTypes,
+    OpenApiExample,
+    OpenApiParameter,
+)
 from functools import partial, wraps
 from operator import is_not
 from rest_framework import serializers, status
@@ -405,11 +412,8 @@ def inject_discovery_deps(empty_404: bool, empty_response: Literal["fields", "da
 
 
 @extend_schema(
-    description="Discovery search fields with their configuration",
     responses={
-        status.HTTP_200_OK: inline_serializer(
-            name="discovery_search_fields_response", fields={"sections": serializers.JSONField()}
-        ),
+        status.HTTP_200_OK: DiscoverySearchFieldsResponse,
         status.HTTP_404_NOT_FOUND: inline_serializer(
             name="discovery_search_fields_not_configured",
             fields={"message": serializers.CharField()},
@@ -423,7 +427,6 @@ async def discovery_search_fields(
     _request: DrfRequest, scope: ValidatedDiscoveryScope, dt_permissions: DataTypeDiscoveryPermissions, _lg: BoundLogger
 ):
     """
-    get:
     Return discovery search fields with their configuration
     """
 
@@ -552,6 +555,11 @@ async def discovery_queryset_entity_counts_by_dataset(
     return res
 
 
+@extend_schema(
+    responses={
+        status.HTTP_200_OK: DiscoveryResponse,
+    }
+)
 @api_view(["GET"])
 @permission_classes([BentoDeferToHandler])
 @inject_discovery_deps(empty_404=True)
@@ -559,7 +567,6 @@ async def discovery_endpoint(
     request: DrfRequest, scope: ValidatedDiscoveryScope, dt_permissions: DataTypeDiscoveryPermissions, lg: BoundLogger
 ):
     """
-    get:
     Overview, optionally filtered by fields, of phenopackets+experiments data.
     """
 
@@ -671,6 +678,11 @@ async def discovery_endpoint(
     )
 
 
+@extend_schema(
+    responses={
+        status.HTTP_200_OK: DiscoveryMatchesPaginatedResponse,
+    }
+)
 @api_view(["GET"])
 @permission_classes([BentoDeferToHandler])
 # renderers here just handle negotiation
@@ -868,11 +880,20 @@ async def discovery_matches(
 
 
 @extend_schema(
-    description="Exportable CSV/XLSX columns for a discovery_matches entity, for a UI export column picker",
+    parameters=[
+        OpenApiParameter(
+            name="_entity",
+            description=(
+                "Entity to list export columns for: "
+                "phenopacket|individual|biosample|experiment|experiment_result (default: phenopacket)."
+            ),
+        ),
+    ],
     responses={
         status.HTTP_200_OK: inline_serializer(
             name="discovery_matches_export_fields_response",
             fields={"key": serializers.CharField(), "label": serializers.CharField()},
+            many=True,
         ),
     },
 )
@@ -885,10 +906,6 @@ async def discovery_matches_export_fields(
     """
     Returns the columns discovery_matches can export (CSV and XLSX share the same columns) for a given entity, so
     a UI can build a column picker before calling discovery_matches?_format=csv|xlsx&_entity=...&_fields=....
-
-    Query parameters:
-      _entity: Entity to list export columns for. phenopacket|individual|biosample|experiment|experiment_result
-               (default: phenopacket)
     """
     queried_entity: DiscoveryEntity = request.query_params.get("_entity", "phenopacket")
     if queried_entity not in DISCOVERY_ENTITIES:
@@ -904,6 +921,11 @@ async def discovery_matches_export_fields(
 
 
 # TODO: extend this implementation for Bento v20+
+@extend_schema(
+    responses={
+        status.HTTP_200_OK: DiscoveryUIHintsResponse,
+    }
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 @inject_discovery_deps(empty_404=True)
@@ -938,6 +960,14 @@ async def discovery_ui_hints(
     )
 
 
+@extend_schema(
+    responses={
+        status.HTTP_200_OK: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            examples=[OpenApiExample("Discovery schema", value=DISCOVERY_SCHEMA)],
+        )
+    },
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 async def discovery_schema(_request: DrfRequest):
@@ -948,6 +978,11 @@ async def discovery_schema(_request: DrfRequest):
     return Response(DISCOVERY_SCHEMA)
 
 
+@extend_schema(
+    responses={
+        status.HTTP_200_OK: DiscoveryConfigRules,
+    }
+)
 @api_view(["GET"])
 @permission_classes([BentoAllowAny])
 @inject_discovery_deps(empty_404=False)

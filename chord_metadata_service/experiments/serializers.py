@@ -42,7 +42,7 @@ class DynamicFieldsMixin:
                 self.fields.pop(field_name)
 
 
-class IndividualSerializer(DynamicFieldsMixin, GenericSerializer):
+class BiosampleIndividualSerializer(DynamicFieldsMixin, GenericSerializer):
     class Meta:
         model = Individual
         fields = "__all__"
@@ -51,7 +51,7 @@ class IndividualSerializer(DynamicFieldsMixin, GenericSerializer):
 class ExperimentSerializer(GenericSerializer):
     experiment_results = ExperimentResultSerializer(read_only=True, many=True)
     instrument = InstrumentSerializer()
-    biosample_individual = IndividualSerializer(source="biosample.individual", read_only=True, fields=["id"])
+    biosample_individual = BiosampleIndividualSerializer(source="biosample.individual", read_only=True, fields=["id"])
 
     class Meta:
         model = Experiment

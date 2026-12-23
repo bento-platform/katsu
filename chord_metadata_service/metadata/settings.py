@@ -344,26 +344,19 @@ if os.path.isfile(config_path := os.path.join(BASE_DIR, "config.json")):
     CONFIG_PUBLIC, _ = load_discovery_config(config_path, settings_logger)
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Metadata Service API",
+    "TITLE": "Katsu Metadata Service API",
     "DESCRIPTION": (
-        "Metadata Service provides a phenotypic description of an Individual in the context of biomedical research."
+        "Katsu Metadata Service is a Phenopackets-based clinical "
+        "and phenotypic metadata service for the Bento platform."
     ),
     "VERSION": __version__,
     "SERVE_INCLUDE_SCHEMA": False,
-    # Filter out the url patterns we don't want documented
-    "PREPROCESSING_HOOKS": ["chord_metadata_service.metadata.hooks.preprocessing_filter_path"],
+    # Avoid grouping all /api endpoints under the same tag
+    "SCHEMA_PATH_PREFIX": r"^/api(?=/|$)",
     # Split components into request and response parts where appropriate
     "COMPONENT_SPLIT_REQUEST": True,
     # Aid client generator targets that have trouble with read-only properties.
     "COMPONENT_NO_READ_ONLY_REQUIRED": True,
-    # Create separate components for PATCH endpoints (without required list)
-    "COMPONENT_SPLIT_PATCH": True,
-    # Adds "blank" and "null" enum choices where appropriate. disable on client generation issues
-    "ENUM_ADD_EXPLICIT_BLANK_NULL_CHOICE": True,
-    # Determines if and how free-form 'additionalProperties' should be emitted in the schema. Some
-    # code generator targets are sensitive to this. None disables generic 'additionalProperties'.
-    # allowed values are 'dict', 'bool', None
-    "GENERIC_ADDITIONAL_PROPERTIES": "dict",
     # Determines whether operation parameters should be sorted alphanumerically or just in
     # the order they arrived. Accepts either True, False, or a callable for sort's key arg.
     "SORT_OPERATION_PARAMETERS": False,
@@ -372,12 +365,11 @@ SPECTACULAR_SETTINGS = {
         "docExpansion": "none",  # collapse all endpoints by default
         "supportedSubmitMethods": ["get", "put", "post", "delete", "patch"] if DEBUG else ["get"],  # readonly in prod
     },
+    # Defines the url to which calls are made when testing a request within the swagger UI
+    "SERVERS": [{"url": SERVICE_URL_BASE_PATH}] if SERVICE_URL_BASE_PATH else [],
+    # Make the API publicly accessible
+    "SERVE_PERMISSIONS": ["chord_metadata_service.authz.permissions.BentoAllowAny"],
 }
-
-# SPECTACULAR_SETTINGS['SERVERS'] defines the url to which calls are made when
-# testing a request within the swagger UI
-if SERVICE_URL_BASE_PATH:
-    SPECTACULAR_SETTINGS["SERVERS"] = [{"url": SERVICE_URL_BASE_PATH}]
 
 # ----------------------------------------------------------------------------------------------------------------------
 
