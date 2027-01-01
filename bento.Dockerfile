@@ -1,4 +1,4 @@
-FROM ghcr.io/bento-platform/bento_base_image:python-debian-2026.12.18.2044
+FROM ghcr.io/bento-platform/bento_base_image:python-debian-2027.01.01.0536
 
 SHELL ["/bin/bash", "-c"]
 
